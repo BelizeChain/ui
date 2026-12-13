@@ -4,7 +4,7 @@
 - **Repo**: `BelizeChain/ui`
 - **Role**: Frontend applications for BelizeChain ecosystem
 - **Language**: TypeScript
-- **Framework**: Next.js 14 (App Router), React 18+, Turborepo
+- **Framework**: Next.js 16 (`^16.4.5`, App Router), React 18+, Turborepo
 - **Branch**: `main` (default)
 
 ## ⚠️ Live state — read this first
