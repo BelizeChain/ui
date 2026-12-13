@@ -87,7 +87,7 @@ wiring or building. Start with its §1 (a metadata read) before writing any wiri
 | `npx tsc --noEmit` in `shared`, `maya-wallet`, `blue-hole-portal` | 0 errors each |
 | `npm run lint` | maya **271**, portal **149**, shared **16** warnings; **0 errors** |
 | `npm run build` (`maya-wallet`) | exit 0, no warnings |
-| `npx vitest run` (repo root) | 3 files, 14 passed / 1 skipped |
+| `npx vitest run` (repo root) | 5 files, 56 passed / 1 skipped (measured 2026-12-12) |
 | `./belizechain/scripts/doc-claims/check-doc-claims.sh ui` | PASSED |
 
 ### Before you build: check memory, ask before killing anything
