@@ -67,6 +67,8 @@ COPY --from=builder /app/blue-hole-portal/.next/standalone ./
 COPY --from=builder /app/blue-hole-portal/.next/static ./blue-hole-portal/.next/static
 
 USER nextjs
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"
 EXPOSE 3000
 CMD ["node", "blue-hole-portal/server.js"]
 
@@ -86,6 +88,8 @@ COPY --from=builder /app/maya-wallet/.next/static ./maya-wallet/.next/static
 COPY --from=builder /app/maya-wallet/public ./maya-wallet/public
 
 USER nextjs
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3001) + '/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"
 EXPOSE 3001
 CMD ["node", "maya-wallet/server.js"]
 
