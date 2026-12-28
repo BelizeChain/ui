@@ -1,5 +1,9 @@
 # ── Stage 1: Install dependencies ────────────────────────
 FROM node:24-alpine AS deps
+# libc6-compat brings the glibc shim some prebuilt binaries need. The apk
+# package version is deliberately unpinned — Alpine's repositories move and an
+# exact pin breaks the build on the next base-image bump. DL3018 suppressed.
+# hadolint ignore=DL3018
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
@@ -60,15 +64,15 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 
 RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nextjs
+    adduser --system --uid 1001 --ingroup nodejs nextjs
 
 # Copy built portal app (standalone output includes server.js)
 COPY --from=builder /app/blue-hole-portal/.next/standalone ./
 COPY --from=builder /app/blue-hole-portal/.next/static ./blue-hole-portal/.next/static
 
-USER nextjs
+USER 1001:1001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"
+    CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"]
 EXPOSE 3000
 CMD ["node", "blue-hole-portal/server.js"]
 
@@ -80,16 +84,16 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3001
 
 RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nextjs
+    adduser --system --uid 1001 --ingroup nodejs nextjs
 
 # Copy built wallet app
 COPY --from=builder /app/maya-wallet/.next/standalone ./
 COPY --from=builder /app/maya-wallet/.next/static ./maya-wallet/.next/static
 COPY --from=builder /app/maya-wallet/public ./maya-wallet/public
 
-USER nextjs
+USER 1001:1001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3001) + '/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"
+    CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3001) + '/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"]
 EXPOSE 3001
 CMD ["node", "maya-wallet/server.js"]
 
