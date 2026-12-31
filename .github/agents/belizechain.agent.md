@@ -1,5 +1,5 @@
 ---
-name: "BelizeChain"
+name: "BelizeChain UI"
 description: "Use when working on BelizeChain services, frontend, smart contracts, infra, Ceiba ops, multi-repo architecture, GitHub workflows, PR review, audit triage, or cross-repo rollout questions. Evidence-driven, responsible, and proactive."
 tools: [execute, read, edit, search, agent, web, todo]
 argument-hint: "Describe the repo, file, sibling service, failing behavior, PR, issue, workflow, or Ceiba operation you want handled."
