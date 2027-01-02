@@ -32,10 +32,10 @@ export { getActiveProposals, getProposalById, submitProposal, voteOnProposal, ge
 export { getStakingInfo, stakeDalla, unstakeDalla, withdrawUnbonded, claimStakingRewards, getModelSubmission, getActiveValidators } from './staking';
 
 // Land Registry & Documents
-export { getLandTitle, getUserLandTitles, getAllProperties, getPropertyDocuments, registerDocument, initiatePropertyTransfer, getPropertyTransferHistory, searchLandByLocation, getDocumentDownloadUrl } from './landledger';
+export { getLandTitle, getUserLandTitles, getAllProperties, getPropertyDocuments, initiatePropertyTransfer, getPropertyTransferHistory, searchLandByLocation, getDocumentDownloadUrl } from './landledger';
 
 // Tourism & Merchants
-export { getVerifiedMerchant, getVerifiedMerchants, isMerchantVerified, getTourismRewards, getTourismStats, redeemTourismCashback, reportMerchantTransaction, getMerchantMapMarkers } from './oracle';
+export { getVerifiedMerchant, getVerifiedMerchants, isMerchantVerified, getTourismRewards, getTourismStats, reportMerchantTransaction, getMerchantMapMarkers } from './oracle';
 
 // Domain Name Service
 export { isDomainAvailable, getDomain, registerDomain, resolveDomain, resolveAddress, setDomainResolution, setPrimaryDomain, listDomainForSale, getMarketplaceListings, purchaseDomain, hostWebsite, getHostedWebsite, getUserDomains } from './bns';
@@ -44,7 +44,7 @@ export { isDomainAvailable, getDomain, registerDomain, resolveDomain, resolveAdd
 export { getPayrollRecord, getSalaryPayments, getSalarySlip, getPayrollStats, getTaxSummary, downloadSalarySlip, verifySalaryPayment, requestSalaryAdvance, getEmployeeRoster, getEmployerPayments } from './payroll';
 
 // Cross-Chain Interoperability
-export { getBridges, initiateBridgeTransfer, getBridgeTransfer, getUserBridgeTransfers, estimateBridgeFee, cancelBridgeTransfer, claimBridgeRefund, validateCrossChainAddress } from './interoperability';
+export { getBridges, initiateBridgeTransfer, getBridgeTransfer, getUserBridgeTransfers, estimateBridgeFee, claimBridgeRefund, validateCrossChainAddress } from './interoperability';
 
 // Quantum Computing
 export {
@@ -67,7 +67,7 @@ export {
 export type { PqcKeyStatus, QuantumCompressionResult } from './quantum';
 
 // Community Governance
-export { getCommunityGroups, createCommunityGroup, joinCommunityGroup, getCommunityProposals, submitCommunityProposal, voteOnCommunityProposal, contributeToCommunityFund, getCommunityEvents, rsvpToEvent, getUserCommunityGroups } from './community';
+export { getCommunityGroups, joinCommunityGroup, getCommunityProposals, submitCommunityProposal, voteOnCommunityProposal, getCommunityEvents, rsvpToEvent, getUserCommunityGroups } from './community';
 
 // Nawal AI
 export {

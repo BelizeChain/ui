@@ -164,10 +164,10 @@ Two of these deserve named calls-out, because a UI affordance is *adjacent* to t
 - **`registerBelizeID`** → `identity.registerIdentity`. `/belizeid` is read-only. Self-
   registration is a product decision (the pallet has issuer-driven attestation paths too).
 
-### 4.2 STUB — 5 exports that can never succeed
+### 4.2 STUB — 5 exports that can never succeed · **DELETED 2027-01-02**
 
-Each is gated on `api.tx.<pallet>?.<extrinsic>` and throws when absent. Verified against
-`belizechain/pallets`:
+Verified against `belizechain/pallets` and again against live **spec 131** metadata
+(2027-01-02):
 
 | Export | Extrinsic it needs | In any pallet? |
 |---|---|---|
@@ -184,11 +184,31 @@ get_owned_properties` — **no document extrinsic exists**. `community` exposes 
 `contribute_to_green_project` — no fund, no group. `oracle` has no tourism/cashback
 extrinsic at all. `interoperability` has no cancel/refund.
 
-These are **honest but dead**: they throw accurate, useful errors naming the gap
-(comparable to `identity.submitSSNVerification`, which correctly explains that SSN
-verification is issuer-driven via `identity.issueSsn`). They are **not** fabricated data
-and were **not deleted** — they document a real chain gap, and the guard means they would
-start working the moment the extrinsic lands.
+**Deleted 2027-01-02.** This paragraph originally said they were kept *"because the guard
+means they would start working the moment the extrinsic lands"*. Re-reading the code showed
+that was not true: all five threw **unconditionally** (no `api.tx.X?.Y` guard, no call at
+all), they had **zero callers** outside the barrel, and no extrinsic exists to guard on.
+Five dead exports that can only throw are not documentation — the gap is recorded here and
+below instead. Removed from the four service files and from `services/pallets/index.ts`.
+maya lint 271 → 267 warnings (0 errors both ways), `tsc --noEmit` 0 errors.
+
+What landed instead, if any of the five is ever wanted:
+
+- `contributeToCommunityFund` → `community.contributeToGreenProject(projectId, amount)`
+  is the real funded path; no generic fund exists.
+- `redeemTourismCashback` → tourism cashback is **automatic** at payment time:
+  `economy.processTourismPayment(vendor, amount, categoryId)` pays the tourist's
+  incentive from treasury (requires verified merchant + fresh proof-of-presence). There is
+  no later "redeem" step to build.
+- `cancelBridgeTransfer` → **real gap, security-relevant**: `initiate_bridge` moves the
+  net amount to the escrow account and writes a `BridgeTransaction` in status `Initiated`.
+  Nothing transitions a stale `Initiated` tx (no expiry sweep — `PendingFinalizations`
+  only finalises `ReadyForExecution`) and no extrinsic cancels or refunds one. The
+  `PendingFinalizations` doc comment names `resolve_dispute` / `cancel_bridge_transaction`,
+  but neither extrinsic exists. Funds sent into a bridge tx that never progresses stay in
+  escrow.
+- `createCommunityGroup` → not modelled on chain (no group storage).
+- `registerDocument` → not modelled on chain (no per-property document map).
 
 ### 4.3 UNVERIFIED — 1 export
 

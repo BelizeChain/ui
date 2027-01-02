@@ -185,37 +185,6 @@ export async function getPropertyDocuments(titleId: string): Promise<PropertyDoc
 }
 
 /**
- * Register a property document with storage proof
- */
-export async function registerDocument(
-  address: string,
-  titleId: string,
-  data: {
-    type: string;
-    name: string;
-    documentHash: string;
-    storageProof: string;
-    sizeBytes: number;
-  }
-): Promise<{ hash: string; documentId: string }> {
-  await initializeApi();  // connection init; result unused
-
-  try {
-    const injector = await web3FromAddress(address);
-    // No `registerDocument` extrinsic; per-document attachments are not
-    // stored on chain. Use Pakit (IPFS) and pin the CID to the property's
-    // off-chain metadata index.
-    void titleId; void data; void injector;
-    throw new Error(
-      'Per-document registration is not supported by landLedger. Persist via Pakit and link off-chain.',
-    );
-  } catch (error) {
-    console.error('Register document failed:', error);
-    throw error;
-  }
-}
-
-/**
  * Initiate property transfer
  */
 export async function initiatePropertyTransfer(

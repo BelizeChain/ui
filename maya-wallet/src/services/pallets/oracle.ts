@@ -219,24 +219,6 @@ export async function getTourismStats(address: string): Promise<TourismStats> {
 }
 
 /**
- * Redeem tourism cashback for bBZD (1:1 conversion)
- */
-export async function redeemTourismCashback(
-  address: string,
-  rewardIds: string[]
-): Promise<{ hash: string; bBZDAmount: string }> {
-  // Real chain has `oracle.claimOracleRewards()` (no per-id selection) and no
-  // dedicated tourism redemption. Until a redemption extrinsic exists, expose
-  // a clear failure so the UI can render an explanation instead of silently
-  // failing inside the SDK encoder.
-  void address; void rewardIds;
-  await initializeApi();
-  throw new Error(
-    'Tourism redemption is not yet available on chain. Use oracle.claimOracleRewards via a future release.',
-  );
-}
-
-/**
  * Report transaction to merchant for cashback
  * (Called automatically after payment to verified merchant)
  */

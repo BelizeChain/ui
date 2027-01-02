@@ -829,14 +829,6 @@ export async function estimateBridgeFee(bridgeId: string, amount: string): Promi
 }
 
 /**
- * Cancel pending bridge transfer
- */
-export async function cancelBridgeTransfer(address: string, transferId: string): Promise<{ hash: string }> {
-  void address; void transferId;
-  throw new Error('Bridge cancellation is not supported; transactions are secured by multi-sig quorum.');
-}
-
-/**
  * Claim refund for failed transfer
  */
 export async function claimBridgeRefund(address: string, transferId: string): Promise<{ hash: string; refundAmount: string }> {

@@ -156,33 +156,6 @@ export async function getCommunityGroups(
 }
 
 /**
- * Create new community group
- */
-export async function createCommunityGroup(
-  address: string,
-  data: {
-    name: string;
-    description: string;
-    district: string;
-    village?: string;
-    category: string;
-  }
-): Promise<{ hash: string; groupId: string }> {
-  await initializeApi();  // connection init; result unused
-
-  try {
-    void data;
-    // The community pallet has no `createGroup` extrinsic; community groups
-    // are formed implicitly through participation and endorsements.
-    void address;
-    throw new Error('Creating a community group is not supported by the community pallet.');
-  } catch (error) {
-    console.error('Create community group failed:', error);
-    throw error;
-  }
-}
-
-/**
  * Join community group
  */
 export async function joinCommunityGroup(
@@ -332,30 +305,6 @@ export async function voteOnCommunityProposal(
     });
   } catch (error) {
     console.error('Vote failed:', error);
-    throw error;
-  }
-}
-
-/**
- * Contribute to community fund
- */
-export async function contributeToCommunityFund(
-  address: string,
-  fundId: string,
-  amount: string
-): Promise<{ hash: string }> {
-  await initializeApi();  // connection init; result unused
-
-  try {
-    const injector = await web3FromAddress(address);
-    // No `contributeFund` extrinsic; funding flows through proposal execution
-    // and green-project contributions only.
-    void fundId; void amount; void injector;
-    throw new Error(
-      'Generic community-fund contributions are not supported. Use contributeToGreenProject for specific projects.',
-    );
-  } catch (error) {
-    console.error('Contribution failed:', error);
     throw error;
   }
 }
