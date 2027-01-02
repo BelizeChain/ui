@@ -29,6 +29,7 @@ import {
   type DomainListing,
   type HostedWebsite,
   type HostingTier,
+  type DomainTier,
 } from '@/services/pallets/bns';
 import {
   Globe,
@@ -105,6 +106,26 @@ const HOSTING_TIERS: ReadonlyArray<{
 /** True when the value is a 0x-prefixed 32-byte hex digest (`[u8; 32]`). */
 function isContentHash(value: string): boolean {
   return /^0x[0-9a-fA-F]{64}$/.test(value);
+}
+
+/** `bns.registerDomain` tiers and their base price in DALLA (`calculate_domain_price`). */
+const DOMAIN_TIERS: ReadonlyArray<{ tier: DomainTier; label: string; basePrice: number }> = [
+  { tier: 0, label: 'Standard', basePrice: 100 },
+  { tier: 1, label: 'Premium', basePrice: 500 },
+  { tier: 2, label: 'Government', basePrice: 50 },
+  { tier: 3, label: 'Verified', basePrice: 1000 },
+];
+
+/**
+ * The pallet's registration fee: base price by tier × length multiplier
+ * (1–2 chars ×10, 3 chars ×5, 4 chars ×2, rest ×1). Length counts the TLD too,
+ * because the pallet measures the full `domain.len()`.
+ */
+function domainPrice(tier: DomainTier, fullName: string): number {
+  const base = DOMAIN_TIERS.find((entry) => entry.tier === tier)?.basePrice ?? 100;
+  const len = fullName.length;
+  const multiplier = len <= 2 ? 10 : len === 3 ? 5 : len === 4 ? 2 : 1;
+  return base * multiplier;
 }
 
 /** Human-readable payload size for the hosting panel. */
@@ -186,8 +207,7 @@ export default function BNSPage() {
   const [activeTab, setActiveTab] = useState<'my-domains' | 'register' | 'dns-records' | 'hosting' | 'marketplace'>('my-domains');
   const [searchName, setSearchName] = useState('');
   const [selectedTld, setSelectedTld] = useState<'.bz' | '.caye' | '.belize'>('.bz');
-  const [regYears, setRegYears] = useState(1);
-  const [autoBindDid, setAutoBindDid] = useState(true);
+  const [regTier, setRegTier] = useState<DomainTier>(0);
   const [isRegistering, setIsRegistering] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -436,17 +456,12 @@ export default function BNSPage() {
     const isMarket = marketListings.some((m) => m.name === clean && m.tld === selectedTld);
     const isReserved = ['government', 'police', 'centralbank', 'customs', 'defense'].includes(clean);
 
-    let pricePerYearDalla = 10;
-    if (clean.length <= 3) pricePerYearDalla = 50;
-    else if (clean.length <= 5) pricePerYearDalla = 20;
-
     return {
       name: clean,
       tld: selectedTld,
       available: registryAnswer.free && !isMarket && !isReserved,
       isReserved,
-      pricePerYearDalla,
-      category: clean.length <= 3 ? 'Super Premium' : clean.length <= 5 ? 'Premium' : 'Standard',
+      standardPrice: domainPrice(0, `${clean}${selectedTld}`),
     };
   }, [searchName, selectedTld, marketListings, registryAnswer]);
 
@@ -465,7 +480,7 @@ export default function BNSPage() {
       const res = await registerDomain(
         selectedAccount.address,
         `${searchAvailability.name}${selectedTld}`,
-        regYears,
+        regTier,
       );
       addNotification({
         type: 'success',
@@ -1275,8 +1290,8 @@ export default function BNSPage() {
                   </div>
                   {searchAvailability.available && (
                     <div className="flex justify-between items-center text-[11px] text-slate-300 pt-1 border-t border-emerald-500/20">
-                      <span>Tier: <strong className="text-white">{searchAvailability.category}</strong></span>
-                      <span>Standard rate: <strong className="text-emerald-300">{searchAvailability.pricePerYearDalla}.00 Ɗ</strong> (~{(searchAvailability.pricePerYearDalla * 5).toFixed(2)} bBZD) / year</span>
+                      <span>One-time registration fee, permanent ownership</span>
+                      <span>Standard: <strong className="text-emerald-300">{searchAvailability.standardPrice.toLocaleString()}.00 Ɗ</strong></span>
                     </div>
                   )}
                   {!searchAvailability.available && searchedDomainDetail && (
@@ -1337,60 +1352,51 @@ export default function BNSPage() {
                 </div>
               )}
 
-              {/* Registration Duration Selector */}
+              {/* Registration Tier Selector */}
               <div>
                 <label className="text-slate-400 uppercase font-bold mb-1.5 block text-[11px] tracking-wider">
-                  Registration Duration
+                  Registration Tier
                 </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {[1, 2, 3, 5].map((y) => (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {DOMAIN_TIERS.map((entry) => (
                     <button
-                      key={y}
+                      key={entry.tier}
                       type="button"
-                      onClick={() => setRegYears(y)}
-                      className={`py-3 rounded-2xl font-bold text-xs border transition-all ${
-                        regYears === y
+                      onClick={() => setRegTier(entry.tier)}
+                      className={`py-3 px-2 rounded-2xl font-bold text-xs border transition-all ${
+                        regTier === entry.tier
                           ? 'bg-gradient-to-r from-cyan-500 to-teal-500 text-slate-950 font-black border-cyan-400 shadow-md shadow-cyan-500/20'
                           : 'bg-[#030914] border-slate-800 text-slate-400 hover:text-white hover:border-cyan-500/30'
                       }`}
                     >
-                      {y} Year{y > 1 ? 's' : ''}
-                      {y === 5 && <span className="block text-[9px] text-slate-950 font-black uppercase">Save 20%</span>}
+                      <span className="block">{entry.label}</span>
+                      <span className="block text-[10px] font-mono">
+                        {domainPrice(entry.tier, `${searchAvailability?.name ?? ''}${selectedTld}`).toLocaleString()} Ɗ
+                      </span>
                     </button>
                   ))}
                 </div>
-              </div>
-
-              {/* Auto-Bind Options */}
-              <div className="bg-[#030914]/70 p-4 rounded-2xl border border-slate-800 space-y-3">
-                <span className="text-slate-300 font-bold text-xs block">Sovereign Bindings:</span>
-                <label className="flex items-center gap-3 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={autoBindDid}
-                    onChange={(e) => setAutoBindDid(e.target.checked)}
-                    className="w-4 h-4 rounded text-cyan-500 bg-slate-900 border-slate-700 focus:ring-cyan-500"
-                  />
-                  <span className="text-slate-300 text-xs">
-                    Automatically mint & bind <strong>BelizeID Sovereign DID</strong> (<code>did:belize:cit:2026:{searchName || 'name'}</code>)
-                  </span>
-                </label>
+                {regTier === 3 && (
+                  <p className="text-[10px] text-amber-300/80 mt-1.5 font-mono">
+                    Verified tier requires KYC level 3 — the chain rejects it otherwise.
+                  </p>
+                )}
               </div>
 
               {/* Price Calculation Box */}
               <div className="bg-[#030914] p-4 rounded-2xl border border-cyan-500/20 space-y-2 font-mono text-[11px]">
                 <div className="flex justify-between text-slate-400">
-                  <span>Price per year:</span>
-                  <span className="text-white font-bold">
-                    {searchAvailability?.pricePerYearDalla || 10}.00 Ɗ
+                  <span>
+                    {DOMAIN_TIERS.find((entry) => entry.tier === regTier)?.label} tier,{' '}
+                    {`${searchAvailability?.name ?? ''}${selectedTld}`.length} characters:
                   </span>
-                </div>
-                <div className="flex justify-between text-slate-400 pt-1.5 border-t border-slate-800">
-                  <span>Total Registration Cost ({regYears} yr):</span>
                   <span className="text-emerald-400 font-black text-sm">
-                    {(searchAvailability?.pricePerYearDalla || 10) * regYears}.00 Ɗ (~{((searchAvailability?.pricePerYearDalla || 10) * regYears * 5).toFixed(2)} bBZD)
+                    {domainPrice(regTier, `${searchAvailability?.name ?? ''}${selectedTld}`).toLocaleString()}.00 Ɗ
                   </span>
                 </div>
+                <p className="text-slate-500 text-[10px]">
+                  Charged once. Ownership has no expiry on chain, and the fee goes to the treasury.
+                </p>
               </div>
 
               <button

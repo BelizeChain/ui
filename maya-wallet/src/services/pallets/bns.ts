@@ -117,12 +117,19 @@ export async function getDomain(domain: string): Promise<Domain | null> {
 }
 
 /**
+ * `bns.registerDomain` tier: 0 Standard, 1 Premium, 2 Government, 3 Verified.
+ *
+ * Registration is permanent on chain — there is no duration or expiry argument.
+ */
+export type DomainTier = 0 | 1 | 2 | 3;
+
+/**
  * Register a new .bz domain
  */
 export async function registerDomain(
   address: string,
   domain: string,
-  years: number = 1
+  tier: DomainTier = 0
 ): Promise<{ hash: string; domain: string; cost: string }> {
   const api = await initializeApi();
 
@@ -130,7 +137,9 @@ export async function registerDomain(
     const injector = await web3FromAddress(address);
     const normalizedDomain = normalizeDomain(domain);
 
-    const tx = api.tx.bns.registerDomain(normalizedDomain, Math.min(255, Math.max(1, years)));
+    // Real signature: `register_domain(domain_name, tier)`. The fee is
+    // `calculate_domain_price(tier, name length)` and is charged once.
+    const tx = api.tx.bns.registerDomain(normalizedDomain, tier);
 
     return new Promise((resolve, reject) => {
       tx.signAndSend(address, { signer: injector.signer }, ({ status, txHash, events }) => {

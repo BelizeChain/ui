@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | **Audit ID** | AUDIT-UI-08 |
-| **Status** | **All 25 resolved.** 18 wired (2026-10-22), 2 wired (2027-01-02 — `hostWebsite`, `listDomainForSale`, §0.7), 2 removed, 3 deferred with a measured reason. See §0.2–§0.7 |
+| **Status** | **All 25 resolved.** 18 wired (2026-10-22), 2 wired (2027-01-02 — `hostWebsite`, `listDomainForSale`, §0.7), 2 removed, 3 deferred with a measured reason. Live write-path smoke 2027-01-02 (§0.8). See §0.2–§0.8 |
 | **Predecessor** | [AUDIT-UI-07](./AUDIT-UI-07-SERVICE-WIRING.md) — triage that produced this list |
 | **Date written** | 2026-10-16 |
 | **Goal (owner's words)** | *"Those are supposed to be wired and built if missing and useful."* |
@@ -238,8 +238,35 @@ The §0.4 blockers were gone: the live chain now holds **4 domains**
 as the pallet's **`tier`** parameter (`api.tx.bns.registerDomain(normalizedDomain, years)`
 against `register_domain(domain_name, tier)`). The "years" input therefore picks the domain
 tier — 1 = Premium (500 Ɗ × length multiplier), 2 = Government, 3 = Verified (needs L3 KYC) —
-and buys no time at all. Out of this item's scope; needs a product decision on what the
-registration flow should ask for.
+and buys no time at all. ~~Out of this item's scope; needs a product decision on what the
+registration flow should ask for.~~ **FIXED 2027-01-02 — see §0.8.**
+
+---
+
+## 0.8 LIVE SMOKE 2027-01-02 — the four write flows ran against the live chain; `registerDomain` fixed
+
+Full record: [`LIVE_WALLET_TX_SMOKE_2027-01-02.md`](./LIVE_WALLET_TX_SMOKE_2027-01-02.md).
+
+- `maya-wallet/scripts/live-tx-smoke.mjs` (+ `extension-shim.mjs`) drives the **real service
+  exports** — `submitTransfer`, `stakeDalla`, `submitProposal`, `registerDomain` — against
+  live spec 131, signing with the market-maker key through a stand-in for
+  `@polkadot/extension-dapp`. All four landed: 1 DALLA transfer (`0x8f09a755…`), 1000 DALLA
+  `joinValidators` (`0xf6f58f87…`, `staking.validatorCount` 3 → 4), treasury proposal
+  `0xbf6f1feb…` (proposalId 7), and `live-smoke.bz` registered at tier 0 for 100.00 DALLA
+  (`0xa40e5a42…`, `bns.totalDomains` 4 → 5).
+- The §0.7 **`registerDomain` years→tier bug is fixed**: `DomainTier = 0|1|2|3` and
+  `registerDomain(address, domain, tier = 0)` calls the pallet with the tier directly. The
+  `/bns` registration form's invented per-year fees and ×5 bBZD line were replaced by a
+  **Registration Tier** selector at the pallet's real one-time prices; the dead `autoBindDid`
+  ("Sovereign Bindings") checkbox was removed.
+- Signing traps found for the shim (details + repro in the smoke doc §3): MultiSignature needs
+  the `0x01` Sr25519 prefix; sign `ExtrinsicPayload` built from the payload JSON directly
+  (re-creating a `SignerPayload` from it zeroes spec/tx version); **payloads > 256 bytes are
+  signed as `blake2_256(payload)`** — the 297-byte proposal payload failed with
+  `1010: Invalid Transaction: Transaction has a bad signature` until the hash step was added.
+
+**Side effect:** the debugging created 7 extra 1-DALLA treasury proposals (ids 0–6) beside the
+harness's #7 — all unexecuted, all expire ~432,000 blocks after creation.
 
 **Still deferred (3):** `getVerifiedMerchant`, `getVerifiedMerchants`, and the BNS-surface
 row of §0.4.
