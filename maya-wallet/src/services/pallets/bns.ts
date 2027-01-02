@@ -587,12 +587,18 @@ export async function purchaseDomain(
 
 /**
  * Host website on IPFS for a domain
+ *
+ * `tier` is the `bns.activateHosting` tier: 0 Free, 1 Basic (10 DALLA/month),
+ * 2 Pro (50), 3 Enterprise (200). Paid tiers charge the first month on activation.
  */
+export type HostingTier = 0 | 1 | 2 | 3;
+
 export async function hostWebsite(
   address: string,
   domain: string,
   contentHash: string,
-  autoRenew: boolean = true
+  autoRenew: boolean = true,
+  tier: HostingTier = 1
 ): Promise<{ hash: string }> {
   const api = await initializeApi();
 
@@ -602,7 +608,6 @@ export async function hostWebsite(
 
     // Real signature: activateHosting(domainName, tier, contentHash:[u8;32], autoRenew).
     // The content hash is a raw 32-byte digest, not a CID string.
-    const tier = 1;
     const tx = api.tx.bns.activateHosting(
       normalizedDomain,
       tier,
@@ -787,14 +792,14 @@ export async function getUserDomains(address: string): Promise<Domain[]> {
 }
 
 /**
- * Normalize domain name (lowercase, add .bz if missing)
+ * Normalize domain name (lowercase, add .bz to a bare label)
+ *
+ * A multi-label name (`shop.bz`, `shop.caye`, `shop.belize`) is already
+ * qualified — appending `.bz` to it renamed the domain instead of normalizing it.
  */
 function normalizeDomain(domain: string): string {
-  let normalized = domain.toLowerCase().trim();
-  if (!normalized.endsWith('.bz')) {
-    normalized += '.bz';
-  }
-  return normalized;
+  const normalized = domain.toLowerCase().trim();
+  return normalized.includes('.') ? normalized : `${normalized}.bz`;
 }
 
 /**

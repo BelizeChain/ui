@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | **Audit ID** | AUDIT-UI-08 |
-| **Status** | **All 25 resolved (2026-10-22).** 18 wired, 2 removed, 5 deferred with a measured reason. See §0.2–§0.6 |
+| **Status** | **All 25 resolved.** 18 wired (2026-10-22), 2 wired (2027-01-02 — `hostWebsite`, `listDomainForSale`, §0.7), 2 removed, 3 deferred with a measured reason. See §0.2–§0.7 |
 | **Predecessor** | [AUDIT-UI-07](./AUDIT-UI-07-SERVICE-WIRING.md) — triage that produced this list |
 | **Date written** | 2026-10-16 |
 | **Goal (owner's words)** | *"Those are supposed to be wired and built if missing and useful."* |
@@ -111,15 +111,14 @@ impl, `calculate_effective_fee`, `apply_fee_discount`, `calculate_fee_discount`,
 storage item removed was provably empty, and Substrate derives storage keys per item name, so
 no other item's keys shift.
 
-## 0.4 Remaining 5 — DEFERRED, each with a measured reason
+## 0.4 Remaining 3 — DEFERRED, each with a measured reason
 
 Measured against the live chain at head **226,827** on 2026-10-22. **These are not "undecided" —
-they are correct code with nothing to show or nothing safe to call yet.**
+they are correct code with nothing to show or nothing safe to call yet.** `hostWebsite` and
+`listDomainForSale` left this list on 2027-01-02 — see §0.7.
 
 | Export | Blocker (measured) | Unblocks when |
 |---|---|---|
-| `hostWebsite` | Works, but hardcodes `tier: 1` and `Bns.HostedWebsites` holds **0** entries. | A hosting tier selector exists and at least one domain is registered. |
-| `listDomainForSale` | `Bns.DomainRegistry` holds **0** domains — there is nothing to list. | Domains are registered on Ceiba. |
 | `getVerifiedMerchant` | `Oracle.MerchantCategories` holds **0** merchants. | The oracle registers merchants. |
 | `getVerifiedMerchants` | Same, and it scans all `entries()` — an unbounded read with no data today. | Same, plus pagination. |
 | `getVerifiedMerchants` / BNS surface generally | `Bns.PrimaryDomain`, `Bns.HostedWebsites`, `Bns.DomainRegistry` all **0**; `Governance.DistrictRepresentation` also **0**, so the newly-wired council tab correctly renders six "Vacant" seats. | Real registrations on Ceiba. |
@@ -214,6 +213,37 @@ All three produced confident, wrong output — the same class as the UI-07 scann
 
 Final result: **28/28**. A scan reporting "everything is missing" is a broken scan.
 
+## 0.7 WIRED 2027-01-02 — `hostWebsite` and `listDomainForSale` (the last 2 BNS deferred)
+
+The §0.4 blockers were gone: the live chain now holds **4 domains**
+(`pakit.bz`, `maya.bz`, `portal.bz`, `belizechain.bz`) with **4 hosting records**
+(all Free tier), so there was something to host and something to list.
+
+| Export | Host | What changed |
+|---|---|---|
+| `hostWebsite` | `/bns` hosting tab | New **activation form** with a tier selector: Free 0 (no fee) / Basic 1 (10 Ɗ/mo) / Pro 2 (50) / Enterprise 3 (200) — the pallet's `calculate_hosting_fee` values; the tier is no longer hardcoded to `1`. The form renders only when the `hostedWebsites` read has no record, because `activate_hosting` rejects an existing one (`HostingAlreadyActive`). Paid tiers charge the first month on activation and expire after 432,000 blocks; the Free tier never lapses (`monthly_fee == 0` is skipped by the expiry sweep). `auto_renew` is stored but nothing reads it, so the checkbox says so. Service signature: `hostWebsite(address, domain, contentHash, autoRenew = true, tier: HostingTier = 1)` — backwards compatible. |
+| `listDomainForSale` | `/bns` marketplace modal | The modal's submit used to **fabricate a listing locally and toast success** without a transaction. It now calls `bns.listDomain(domain, price, null, 432_000)` through the service, re-reads `domainListings` afterwards, and reports a failure honestly. Copy removed three invented claims (escrow of ownership, cancel-any-time, and an ×5 bBZD equivalence rate); it now states what the pallet does: ownership stays with the seller until sale, 5% fee on sale, listing expires after 30 days. |
+
+**Two service fixes that came with it:**
+- `normalizeDomain` appended `.bz` unless the name ended in `.bz` — so `shop.caye` became
+  `shop.caye.bz`. It now appends `.bz` only to a bare label (no dot).
+- The marketplace hid the Buy button on your own listing ("Your listing"); `buy_domain`
+  rejects self-purchase (`CannotBuyOwnDomain`), so the old button could only fail.
+
+**Gates (2027-01-02):** `maya-wallet tsc --noEmit` 0 errors · eslint on both changed files
+0 errors (20 pre-existing `any` warnings) · `npm run build` exit 0 · root `npx vitest run`
+5 files, 56 passed / 1 skipped.
+
+**Found, NOT fixed — should-fix:** `registerDomain` in `bns.ts` sends its `years` argument
+as the pallet's **`tier`** parameter (`api.tx.bns.registerDomain(normalizedDomain, years)`
+against `register_domain(domain_name, tier)`). The "years" input therefore picks the domain
+tier — 1 = Premium (500 Ɗ × length multiplier), 2 = Government, 3 = Verified (needs L3 KYC) —
+and buys no time at all. Out of this item's scope; needs a product decision on what the
+registration flow should ask for.
+
+**Still deferred (3):** `getVerifiedMerchant`, `getVerifiedMerchants`, and the BNS-surface
+row of §0.4.
+
 ---
 
 ## 1. Task 1 — settle the capability question with a metadata read
@@ -271,8 +301,8 @@ service, so patterns to copy exist in-file.
 | `getHostedWebsite` | `(domain) => Promise<HostedWebsite \| null>` | `bns.hostedWebsites` | **wire** — show hosting status on a domain you own |
 | `getPrimaryDomain` | `(address) => Promise<string \| null>` | `bns.primaryDomain` | **wire** — cross-cutting; see §2.9 |
 | `getTextRecords` | `(domain) => Promise<{key,value}[]>` | `bns.domainResolution` | **build** — read-back for the records `setTextRecord` already writes |
-| `hostWebsite` | `(address, domain, contentHash, autoRenew=true) => {hash}` | `bns.activateHosting` | **build** — needs an upload flow + CID input |
-| `listDomainForSale` | `(address, domain, price, currency, expiryDays?) => {hash}` | `bns.listDomain` | **build** — the marketplace tab exists read-only (`getMarketplaceListings`); this is its write side |
+| `hostWebsite` | `(address, domain, contentHash, autoRenew=true, tier=1) => {hash}` | `bns.activateHosting` | **wired 2027-01-02** (§0.7) — activation form with a tier selector |
+| `listDomainForSale` | `(address, domain, price, currency, expiryDays?) => {hash}` | `bns.listDomain` | **wired 2027-01-02** (§0.7) — the marketplace modal now calls the chain |
 | `resolveDomain` | `(domain) => Promise<string \| null>` | `bns.domainResolution` | **wire** — cross-cutting; see §2.9 |
 | `clearPrimaryDomain` | `(address) => {hash}` | `bns.clearPrimaryDomain` | **wire** — pairs with the existing "Set as Primary" button |
 

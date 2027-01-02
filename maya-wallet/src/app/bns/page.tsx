@@ -21,11 +21,14 @@ import {
   setTextRecord,
   removeTextRecord,
   updateHostingContent,
+  hostWebsite,
+  listDomainForSale,
   supportsPrimaryDomain,
   isDomainAvailable,
   type Domain,
   type DomainListing,
   type HostedWebsite,
+  type HostingTier,
 } from '@/services/pallets/bns';
 import {
   Globe,
@@ -86,6 +89,23 @@ interface MarketListing {
 }
 
 const DOMAIN_TLDS = ['.bz', '.caye', '.belize'] as const;
+
+/** `bns.activateHosting` tiers and their monthly fee (`calculate_hosting_fee`). */
+const HOSTING_TIERS: ReadonlyArray<{
+  tier: HostingTier;
+  label: string;
+  monthlyFee: number;
+}> = [
+  { tier: 0, label: 'Free', monthlyFee: 0 },
+  { tier: 1, label: 'Basic', monthlyFee: 10 },
+  { tier: 2, label: 'Pro', monthlyFee: 50 },
+  { tier: 3, label: 'Enterprise', monthlyFee: 200 },
+];
+
+/** True when the value is a 0x-prefixed 32-byte hex digest (`[u8; 32]`). */
+function isContentHash(value: string): boolean {
+  return /^0x[0-9a-fA-F]{64}$/.test(value);
+}
 
 /** Human-readable payload size for the hosting panel. */
 function formatBytes(bytes: number): string {
@@ -181,6 +201,12 @@ export default function BNSPage() {
   // Hosted-content update form (raw 32-byte content hash)
   const [newIpfsCid, setNewIpfsCid] = useState('');
   const [isUpdatingCid, setIsUpdatingCid] = useState(false);
+
+  // Hosting activation form (a domain with no `bns.hostedWebsites` entry)
+  const [activateContentHash, setActivateContentHash] = useState('');
+  const [activateTier, setActivateTier] = useState<HostingTier>(0);
+  const [activateAutoRenew, setActivateAutoRenew] = useState(false);
+  const [isActivatingHosting, setIsActivatingHosting] = useState(false);
 
   // New DNS Record Form
   const [newRecordType, setNewRecordType] = useState<DnsRecord['type']>('TXT');
@@ -604,11 +630,12 @@ export default function BNSPage() {
   //
   // `update_hosting_content` takes a raw 32-byte digest, not a CID string, so the
   // field accepts a 0x-prefixed hex hash and is labelled as such.
-  const handleUpdateIpfsCid = async (e: React.FormEvent) => {    e.preventDefault();
+  const handleUpdateIpfsCid = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!currentDomain || !selectedAccount?.address) return;
 
     const raw = newIpfsCid.trim();
-    if (!/^0x[0-9a-fA-F]{64}$/.test(raw)) {
+    if (!isContentHash(raw)) {
       addNotification({
         type: 'error',
         message: 'Enter a 32-byte content hash as 0x followed by 64 hex characters.',
@@ -633,6 +660,48 @@ export default function BNSPage() {
       });
     } finally {
       setIsUpdatingCid(false);
+    }
+  };
+
+  // Activate hosting for the selected domain. `activate_hosting` rejects a
+  // domain that already has a record, so this form only renders when the read
+  // returned none. Paid tiers charge the first month now.
+  const handleActivateHosting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentDomain || !selectedAccount?.address) return;
+
+    const raw = activateContentHash.trim();
+    if (!isContentHash(raw)) {
+      addNotification({
+        type: 'error',
+        message: 'Enter a 32-byte content hash as 0x followed by 64 hex characters.',
+      });
+      return;
+    }
+
+    const domain = `${currentDomain.name}${currentDomain.tld}`;
+    try {
+      setIsActivatingHosting(true);
+      const res = await hostWebsite(
+        selectedAccount.address,
+        domain,
+        raw,
+        activateAutoRenew,
+        activateTier,
+      );
+      addNotification({
+        type: 'success',
+        message: `Hosting activated for ${domain} (${res.hash.slice(0, 16)}…).`,
+      });
+      setActivateContentHash('');
+      await loadDomains();
+    } catch (error) {
+      addNotification({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Failed to activate hosting.',
+      });
+    } finally {
+      setIsActivatingHosting(false);
     }
   };
 
@@ -661,10 +730,11 @@ export default function BNSPage() {
     }
   };
 
-  // Handle List for Sale
-  const handleListDomainForSale = (e: React.FormEvent) => {
+  // Handle List for Sale. `bns.listDomain` is the write; the listing the page
+  // shows afterwards is re-read from `bns.domainListings`, never built locally.
+  const handleListDomainForSale = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!domainToList || !listPriceDalla) return;
+    if (!domainToList || !listPriceDalla || !selectedAccount?.address) return;
 
     const price = parseFloat(listPriceDalla);
     if (isNaN(price) || price <= 0) {
@@ -672,24 +742,24 @@ export default function BNSPage() {
       return;
     }
 
-    const newListing: MarketListing = {
-      name: domainToList.name,
-      tld: domainToList.tld,
-      priceDalla: price,
-      // No bBZD figure: DALLA is unpegged, so any fixed rate here would be invented.
-      // The full address is stored — an abbreviated one is not a valid address.
-      seller: selectedAccount?.address ?? '',
-      category: 'Premium',
-    };
-
-    setMarketListings([newListing, ...marketListings]);
-    setShowListModal(false);
-    setListPriceDalla('');
-    setDomainToList(null);
-    addNotification({
-      type: 'success',
-      message: `Listed ${domainToList.name}${domainToList.tld} on P2P Marketplace for ${price} Ɗ!`,
-    });
+    const fullName = `${domainToList.name}${domainToList.tld}`;
+    try {
+      await listDomainForSale(selectedAccount.address, fullName, listPriceDalla, 'DALLA');
+      addNotification({
+        type: 'success',
+        message: `Listed ${fullName} on the P2P Marketplace for ${price} Ɗ.`,
+      });
+      setShowListModal(false);
+      setListPriceDalla('');
+      setDomainToList(null);
+      const listings = await getMarketplaceListings();
+      setMarketListings(listings.map(toMarketListing));
+    } catch (error) {
+      addNotification({
+        type: 'error',
+        message: error instanceof Error ? error.message : 'Failed to list domain.',
+      });
+    }
   };
 
   const filteredMarketListings = useMemo(() => {
@@ -1625,50 +1695,117 @@ export default function BNSPage() {
                   </div>
 
                   <div className="flex gap-2">
-                    <button
-                      onClick={() => {
-                        setNewIpfsCid(d.hostedContentHash || '');
-                        setSelectedDomainIndex(i);
-                      }}
-                      className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs transition-all border border-slate-700/50"
-                    >
-                      Update Content Hash
-                    </button>
+                    {hosting && (
+                      <button
+                        onClick={() => {
+                          setNewIpfsCid(d.hostedContentHash || '');
+                          setSelectedDomainIndex(i);
+                        }}
+                        className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-xs transition-all border border-slate-700/50"
+                      >
+                        Update Content Hash
+                      </button>
+                    )}
                   </div>
                 </div>
                 );
               })}
             </div>
 
-            {/* Update hosted content form */}
-            <form onSubmit={handleUpdateIpfsCid} className="bg-[#030914] p-5 rounded-2xl border border-emerald-500/20 space-y-4">
-              <span className="font-bold text-white text-xs block">
-                Update hosted content for {currentDomain.name}{currentDomain.tld}
-              </span>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  required
-                  placeholder="0x + 64 hex characters (32-byte content hash)"
-                  value={newIpfsCid}
-                  onChange={(e) => setNewIpfsCid(e.target.value)}
-                  className="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white font-mono focus:border-cyan-400 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={isUpdatingCid || !newIpfsCid.trim()}
-                  className="px-6 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-md"
-                >
-                  <CloudArrowUp size={16} weight="bold" />
-                  {isUpdatingCid ? 'Updating…' : 'Publish to Domain'}
-                </button>
-              </div>
+            {/* Activate hosting on a name with no record; otherwise update its content */}
+            {hostingDetails[`${currentDomain.name}${currentDomain.tld}`] ? (
+              <form onSubmit={handleUpdateIpfsCid} className="bg-[#030914] p-5 rounded-2xl border border-emerald-500/20 space-y-4">
+                <span className="font-bold text-white text-xs block">
+                  Update hosted content for {currentDomain.name}{currentDomain.tld}
+                </span>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="0x + 64 hex characters (32-byte content hash)"
+                    value={newIpfsCid}
+                    onChange={(e) => setNewIpfsCid(e.target.value)}
+                    className="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white font-mono focus:border-cyan-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isUpdatingCid || !newIpfsCid.trim()}
+                    className="px-6 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-md"
+                  >
+                    <CloudArrowUp size={16} weight="bold" />
+                    {isUpdatingCid ? 'Updating…' : 'Publish to Domain'}
+                  </button>
+                </div>
 
-              <p className="text-slate-400 text-[11px] font-mono leading-relaxed">
-                Hosting must be active on the domain before its content hash can be
-                updated. The pallet stores a raw 32-byte digest, not an IPFS CID.
-              </p>
-            </form>
+                <p className="text-slate-400 text-[11px] font-mono leading-relaxed">
+                  The pallet stores a raw 32-byte digest, not an IPFS CID.
+                </p>
+              </form>
+            ) : (
+              <form onSubmit={handleActivateHosting} className="bg-[#030914] p-5 rounded-2xl border border-emerald-500/20 space-y-4">
+                <span className="font-bold text-white text-xs block">
+                  Activate hosting for {currentDomain.name}{currentDomain.tld}
+                </span>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {HOSTING_TIERS.map((option) => (
+                    <button
+                      type="button"
+                      key={option.tier}
+                      onClick={() => setActivateTier(option.tier)}
+                      className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
+                        activateTier === option.tier
+                          ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200'
+                          : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-emerald-500/30'
+                      }`}
+                    >
+                      <span className="font-bold block">{option.label}</span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {option.monthlyFee === 0 ? 'no monthly fee' : `${option.monthlyFee} Ɗ / month`}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="0x + 64 hex characters (32-byte content hash)"
+                    value={activateContentHash}
+                    onChange={(e) => setActivateContentHash(e.target.value)}
+                    className="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-white font-mono focus:border-cyan-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isActivatingHosting || !activateContentHash.trim()}
+                    className="px-6 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 text-slate-950 font-black rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-md"
+                  >
+                    <CloudArrowUp size={16} weight="bold" />
+                    {isActivatingHosting ? 'Activating…' : 'Activate Hosting'}
+                  </button>
+                </div>
+
+                <label className="flex items-center gap-2 text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={activateAutoRenew}
+                    onChange={(e) => setActivateAutoRenew(e.target.checked)}
+                    className="accent-emerald-500"
+                  />
+                  <span>
+                    Set the auto-renew flag (stored on chain; nothing renews
+                    automatically yet — renew before expiry)
+                  </span>
+                </label>
+
+                <p className="text-slate-400 text-[11px] font-mono leading-relaxed">
+                  Paid tiers charge the first month now (10 / 50 / 200 Ɗ) and expire
+                  after 432,000 blocks (~30 days); the Free tier never lapses. The
+                  pallet stores a raw 32-byte digest, not an IPFS CID.
+                </p>
+              </form>
+            )}
           </div>
         )}
 
@@ -1684,7 +1821,8 @@ export default function BNSPage() {
                   BNS Sovereign Domain Marketplace
                 </h3>
                 <p className="text-slate-400 text-xs mt-1">
-                  Trade verified Belizean domains and national commercial handles with instant atomic escrow settlement.
+                  Trade Belizean domains and national commercial handles — payment
+                  and ownership settle in one transaction.
                 </p>
               </div>
 
@@ -1736,12 +1874,18 @@ export default function BNSPage() {
                         <span className="text-slate-400 text-[10px]">BZ$ {item.priceBBZD.toLocaleString()}</span>
                       )}
                     </div>
-                    <button
-                      onClick={() => { void handleBuyMarketDomain(item); }}
-                      className="px-4 py-2.5 bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-bold rounded-xl text-xs transition-all shadow-md shadow-purple-500/20"
-                    >
-                      Buy Escrow
-                    </button>
+                    {item.seller === selectedAccount.address ? (
+                      <span className="px-4 py-2.5 bg-slate-800 text-slate-400 font-bold rounded-xl text-xs border border-slate-700/50">
+                        Your listing
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => { void handleBuyMarketDomain(item); }}
+                        className="px-4 py-2.5 bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-bold rounded-xl text-xs transition-all shadow-md shadow-purple-500/20"
+                      >
+                        Buy Now
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -1784,14 +1928,15 @@ export default function BNSPage() {
                 />
                 {listPriceDalla && !isNaN(parseFloat(listPriceDalla)) && (
                   <p className="text-slate-400 text-[10px] mt-1 font-mono">
-                    Equivalent: ~BZ$ {(parseFloat(listPriceDalla) * 5).toLocaleString()} bBZD
+                    Reaches the chain as {Math.floor(parseFloat(listPriceDalla) * 1e12).toLocaleString()} planck
                   </p>
                 )}
               </div>
 
               <div className="bg-slate-900 p-3.5 rounded-xl border border-slate-800 text-[11px] text-slate-300 space-y-1">
-                <p>• Domain ownership transfers to atomic escrow pallet upon listing.</p>
-                <p>• You may cancel the listing at any time before settlement.</p>
+                <p>• Your domain stays in your name while listed — ownership moves only when a buyer purchases it.</p>
+                <p>• A 5% marketplace fee is deducted from the sale price when it sells.</p>
+                <p>• The listing expires after 30 days (432,000 blocks) if unsold.</p>
               </div>
 
               <button
